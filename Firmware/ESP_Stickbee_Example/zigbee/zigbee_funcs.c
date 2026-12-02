@@ -14,8 +14,10 @@ uint8_t zb_started_flag = 0;            // Flag is set after Zigbee stack is ini
 int zb_network_status = 0;              // 0 for unjoined, 1 for joined, -1 for left
 uint8_t zb_unavailable_alarm_flag = 0;  // 0 if alarm has not been set, 1 if alarm is set
 uint8_t zb_steering_alarm_flag = 0;     // 0 if alarm has not been set, 1 if alarm is set
-int16_t zb_bat_voltage, zb_temperature;
-uint16_t zb_humidity, zb_illuminance;
+int16_t zb_bat_voltage = 0;
+int16_t zb_temperature = ESP_ZB_ZCL_ATTR_TEMP_MEASUREMENT_VALUE_UNKNOWN;
+uint16_t zb_humidity = ESP_ZB_ZCL_ATTR_REL_HUMIDITY_MEASUREMENT_VALUE_DEFAULT;
+uint16_t zb_illuminance = ESP_ZB_ZCL_ATTR_ILLUMINANCE_MEASUREMENT_MEASURED_VALUE_INVALID;
 uint16_t zb_identify_time = 0;
 uint8_t zb_currently_identifying = 0;
 uint8_t leds_enabled = 0;       // When set, allow network LED to turn on
@@ -302,11 +304,19 @@ void esp_zb_task(void *pvParameters)
     esp_zb_init(&zb_nwk_cfg);
 
     // Create customized temperature sensor endpoint
-    esp_zb_multisensor_cfg_t sensor_cfg;
+    esp_zb_multisensor_cfg_t sensor_cfg = {0};
 
-    // Set some default values
+    sensor_cfg.basic_cfg.zcl_version = ESP_ZB_ZCL_BASIC_ZCL_VERSION_DEFAULT_VALUE;
+    sensor_cfg.temp_meas_cfg.min_value = ESP_ZB_ZCL_ATTR_TEMP_MEASUREMENT_MIN_VALUE_INVALID;
+    sensor_cfg.temp_meas_cfg.max_value = ESP_ZB_ZCL_ATTR_TEMP_MEASUREMENT_MAX_VALUE_INVALID;
+    sensor_cfg.humidity_meas_cfg.min_value = ESP_ZB_ZCL_ATTR_REL_HUMIDITY_MEASUREMENT_MIN_VALUE_DEFAULT;
+    sensor_cfg.humidity_meas_cfg.max_value = ESP_ZB_ZCL_ATTR_REL_HUMIDITY_MEASUREMENT_MAX_VALUE_DEFAULT;
+    sensor_cfg.light_meas_cfg.min_value = ESP_ZB_ZCL_ATTR_ILLUMINANCE_MEASUREMENT_MIN_MEASURED_VALUE_UNDEFINED;
+    sensor_cfg.light_meas_cfg.max_value = ESP_ZB_ZCL_ATTR_ILLUMINANCE_MEASUREMENT_MAX_MEASURED_VALUE_UNDEFINED;
+    
     sensor_cfg.pir_sens_cfg.occupancy = 0;                                  // Unoccupied
     sensor_cfg.pir_sens_cfg.sensor_type = 0;                                // PIR
+    sensor_cfg.pir_sens_cfg.sensor_type_bitmap = 0x01;                      // Bit 0 for PIR
     sensor_cfg.basic_cfg.power_source = 0x03;                               // For battery
     sensor_cfg.temp_meas_cfg.measured_value = zb_temperature;
     sensor_cfg.humidity_meas_cfg.measured_value = zb_humidity;
