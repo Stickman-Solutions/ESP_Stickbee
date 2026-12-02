@@ -196,7 +196,7 @@ bool adc_read_battery_voltage(int *battery_mv_out) {
         return false;
     }
 
-    bool return_value = true;
+    bool return_value = false;
     int adc_raw = 0;
 
     // Enable voltage divider
@@ -207,32 +207,39 @@ bool adc_read_battery_voltage(int *battery_mv_out) {
     // Try initializing and deinitializing ADC before each sample (hoping to fix constant 4081 issue)
     if (adc_init() != ESP_OK) {
         ESP_LOGE(TAG, "Error initializing ADC");
-        return_value = false;
     }
-
     // Read ADC
-    if(adc_oneshot_read(bat_adc_handle, BAT_ADC_CH, &adc_raw) == ESP_OK) {
-        ESP_LOGD(TAG, "ADC value: %d", adc_raw);
-    }
-    else {
+    else if(adc_oneshot_read(bat_adc_handle, BAT_ADC_CH, &adc_raw) != ESP_OK) {
         ESP_LOGE(TAG, "Error reading battery ADC");
-        return_value = false;
     }
-
     // Convert value to voltage
-    if (adc_cali_raw_to_voltage(bat_adc_cali_handle, adc_raw, battery_mv_out) == ESP_OK) {
-        *battery_mv_out = (int)((float)*battery_mv_out * BAT_ADC_MULTIPLIER);
-        ESP_LOGI(TAG, "Battery ADC voltage: %d", *battery_mv_out);
+    else if (adc_cali_raw_to_voltage(bat_adc_cali_handle, adc_raw, battery_mv_out) != ESP_OK) {
+        ESP_LOGE(TAG, "Error converting battery ADC value");
     }
     else {
-        ESP_LOGE(TAG, "Error converting battery ADC value");
-        return_value = false;
+        *battery_mv_out = (int)((float)*battery_mv_out * BAT_ADC_MULTIPLIER);
+        ESP_LOGD(TAG, "ADC value: %d", adc_raw);
+        ESP_LOGI(TAG, "Battery ADC voltage: %d", *battery_mv_out);
+        return_value = true;
     }
 
     // Disable voltage divider pin and deinit
     gpio_set_direction(BAT_ADC_EN_GPIO, GPIO_MODE_DISABLE);
-    adc_calibration_deinit(bat_adc_cali_handle);
-    adc_oneshot_del_unit(bat_adc_handle);
+
+    if (bat_adc_cali_handle != NULL) {
+        adc_calibration_deinit(bat_adc_cali_handle);
+        bat_adc_cali_handle = NULL;
+    }
+
+    if (bat_adc_handle != NULL) {
+        esp_err_t err = adc_oneshot_del_unit(bat_adc_handle);
+        if (err == ESP_OK) {
+            bat_adc_handle = NULL;
+        } else {
+            ESP_LOGE(TAG, "Failed to delete ADC unit: %s", esp_err_to_name(err));
+            return_value = false;
+        }
+    }
 
     return return_value;
 }
