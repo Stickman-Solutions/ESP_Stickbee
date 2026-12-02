@@ -28,10 +28,10 @@ i2c_master_bus_config_t i2c_bus_config = {
     .glitch_ignore_cnt = 7,
     .flags.enable_internal_pullup = true,
 };
-i2c_master_bus_handle_t i2c_bus_handle;
+i2c_master_bus_handle_t i2c_bus_handle = NULL;
 
 
-i2c_master_dev_handle_t hdc1080_dev_handle;
+i2c_master_dev_handle_t hdc1080_dev_handle = NULL;
 hdc1080_settings_t hdc1080_settings;
 i2c_device_config_t hdc1080_dev_cfg = {
     .dev_addr_length = I2C_ADDR_BIT_LEN_7,
@@ -41,7 +41,7 @@ i2c_device_config_t hdc1080_dev_cfg = {
 };
 
 
-i2c_master_dev_handle_t opt3001_dev_handle;
+i2c_master_dev_handle_t opt3001_dev_handle = NULL;
 opt3001_settings_t opt3001_settings;
 i2c_device_config_t opt3001_dev_cfg = {
     .dev_addr_length = I2C_ADDR_BIT_LEN_7,
@@ -52,21 +52,38 @@ i2c_device_config_t opt3001_dev_cfg = {
 
 
 bool init_i2c_sensors() {
+    // If I2C bus is already initialized and can't be deinitialized
+    if (i2c_bus_handle != NULL && !deinit_i2c_sensors()) {
+        return false;
+    }
+
     // Reset I2C bus pins
     gpio_reset_pin(I2C_SCL);
     gpio_reset_pin(I2C_SDA);
 
     // Initialize I2C bus
-    i2c_new_master_bus(&i2c_bus_config, &i2c_bus_handle);
+    esp_err_t err = i2c_new_master_bus(&i2c_bus_config, &i2c_bus_handle);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "I2C bus creation failed: %s", esp_err_to_name(err));
+        return false;
+    }
 
     // Add HDC1080 to I2C bus driver
-    i2c_master_bus_add_device(i2c_bus_handle, &hdc1080_dev_cfg, &hdc1080_dev_handle);
+    err = i2c_master_bus_add_device(i2c_bus_handle, &hdc1080_dev_cfg, &hdc1080_dev_handle);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "HDC1080 registration failed: %s", esp_err_to_name(err));
+        hdc1080_dev_handle = NULL;
+    }
     hdc1080_settings.device_handle = hdc1080_dev_handle;    // Update device handle
     hdc1080_settings.configuration = HDC1080_CONFIG_TEMP_14BIT_RES_MASK | HDC1080_CONFIG_HUMIDITY_14BIT_RES_MASK | 
                                         HDC1080_CONFIG_HEATER_DISABLE_MASK | HDC1080_CONFIG_TEMP_AND_HUMIDITY_MODE_MASK;
 
     // Add OPT3001 to I2C bus driver
-    i2c_master_bus_add_device(i2c_bus_handle, &opt3001_dev_cfg, &opt3001_dev_handle);
+    err = i2c_master_bus_add_device(i2c_bus_handle, &opt3001_dev_cfg, &opt3001_dev_handle);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "OPT3001 registration failed: %s", esp_err_to_name(err));
+        opt3001_dev_handle = NULL;
+    }
     opt3001_settings.device_handle = opt3001_dev_handle;    // Update device handle
     opt3001_settings.configuration = OPT3001_CONFIG_AUTO_FULLSCALE_RANGE_MASK | OPT3001_CONFIG_CONVERSION_TIME_100MS_MASK | 
                                         OPT3001_CONFIG_CONV_MODE_SINGLESHOT_MASK | OPT3001_CONFIG_LATCH_LATCHED_MASK;
@@ -76,19 +93,55 @@ bool init_i2c_sensors() {
 
 
 bool deinit_i2c_sensors() {
+    bool return_val = true;
+
     // Delete I2C bus and reset pins
-    ESP_ERROR_CHECK(i2c_master_bus_rm_device(hdc1080_dev_handle));
-    ESP_ERROR_CHECK(i2c_master_bus_rm_device(opt3001_dev_handle));
-    ESP_ERROR_CHECK(i2c_del_master_bus(i2c_bus_handle));
-    gpio_reset_pin(I2C_SCL);
-    gpio_reset_pin(I2C_SDA);
-    return true;
+    if (hdc1080_dev_handle != NULL) {
+        esp_err_t err = i2c_master_bus_rm_device(hdc1080_dev_handle);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to remove HDC1080: %s", esp_err_to_name(err));
+            return_val = false;
+        }
+        else {
+            hdc1080_dev_handle = NULL;
+            hdc1080_settings.device_handle = NULL;
+        }
+    }
+
+    if (opt3001_dev_handle != NULL) {
+        esp_err_t err = i2c_master_bus_rm_device(opt3001_dev_handle);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to remove OPT3001: %s", esp_err_to_name(err));
+            return_val = false;
+        }
+        else {
+            opt3001_dev_handle = NULL;
+            opt3001_settings.device_handle = NULL;
+        }
+    }
+    
+    // Only try deleting the bus if the devices were successful in deleting
+    if (return_val == true && i2c_bus_handle != NULL) {
+        esp_err_t err = i2c_del_master_bus(i2c_bus_handle);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to delete I2C bus: %s", esp_err_to_name(err));
+            return_val = false;
+        }
+        else {
+            i2c_bus_handle = NULL;
+            gpio_reset_pin(I2C_SCL);
+            gpio_reset_pin(I2C_SDA);
+        }
+    }
+
+    return return_val;
 }
 
 
 bool hdc1080_read_temperature_and_humidity(float *temperature_out, float *humidity_out) {
     // Check for null pointers
-    if (temperature_out == NULL || humidity_out == NULL) {
+    if (temperature_out == NULL || humidity_out == NULL || hdc1080_settings.device_handle == NULL) {
+        ESP_LOGE(TAG, "hdc1080_read_temperature_and_humidity() NULL pointer");
         return false;
     }
 
@@ -106,8 +159,8 @@ bool hdc1080_read_temperature_and_humidity(float *temperature_out, float *humidi
 
 bool opt3001_read_illuminance(float *illuminance_out) {
     // Check for null pointers
-    if (illuminance_out == NULL) {
-        ESP_LOGE(TAG, "opt_read_illuminance() NULL pointer");
+    if (illuminance_out == NULL || opt3001_settings.device_handle == NULL) {
+        ESP_LOGE(TAG, "opt3001_read_illuminance() NULL pointer");
         return false;
     }
 
