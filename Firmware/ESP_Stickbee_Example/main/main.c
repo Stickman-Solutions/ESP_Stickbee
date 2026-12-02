@@ -12,6 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "math.h"
+#include "freertos/semphr.h"
 
 
 static const char *TAG = "main.c";
@@ -27,8 +28,8 @@ static const char *TAG = "main.c";
 #define LED_TURNOFF_TIMEOUT_MS 30000
 
 
-uint8_t first_sensor_sample_flag = 0;   // Flag is set after first sensor sample occurs (stops Zigbee from reporting 0s on restart)
-uint8_t hdc1080_done_flag = 0;          // Set after reading callback has been called
+static SemaphoreHandle_t first_sample_ready;    // Flag is set after first sensor sample occurs (stops Zigbee from reporting 0s on restart)
+uint8_t hdc1080_done_flag = 0;                  // Set after reading callback has been called
 extern uint8_t leds_enabled;
 extern int16_t zb_bat_voltage, zb_temperature;
 extern uint16_t zb_humidity, zb_illuminance;
@@ -156,6 +157,7 @@ static void update_all_sensors(void *arg) {
     ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "no_light_sleep", &pm_lock));
 
     while (1) {
+        bool sample_valid = false;
         ESP_LOGI(TAG, "UPDATE ALL SENSORS:");
 
         // Lock power management to stop light sleep from occurring during delay
@@ -183,6 +185,7 @@ static void update_all_sensors(void *arg) {
 
                     esp_zb_lock_release();
                 }
+                sample_valid = true;
             }
 
             if (bsp_read_illuminance(&lux)) {
@@ -200,7 +203,8 @@ static void update_all_sensors(void *arg) {
                         ESP_ZB_ZCL_ATTR_ILLUMINANCE_MEASUREMENT_MEASURED_VALUE_ID, &zb_illuminance, false);
 
                     esp_zb_lock_release();
-                }           
+                }
+                sample_valid = true;
             }
 
             bsp_deinit_sensors();
@@ -216,14 +220,15 @@ static void update_all_sensors(void *arg) {
 
                 esp_zb_lock_release();
             }
+            sample_valid = true;
         }
         
         // Release power management
         ESP_ERROR_CHECK(esp_pm_lock_release(pm_lock));
         
         // Set flag first time this is sampled
-        if (first_sensor_sample_flag == 0) {
-            first_sensor_sample_flag = 1;
+        if (sample_valid) {
+            xSemaphoreGive(first_sample_ready);
         }
 
         vTaskDelay(pdMS_TO_TICKS(SENSOR_UPDATE_PERIOD_SEC * 1000));
@@ -263,16 +268,13 @@ void app_main(void)
     ESP_LOGI(TAG, "ESP_STICKBEE SOFTWARE VERSION: %d.%d", MAJOR_SOFTWARE_VER, MINOR_SOFTWARE_VER);
 
     // Initialize all drivers/peripherals
+    first_sample_ready = xSemaphoreCreateBinary();
+    ESP_ERROR_CHECK(first_sample_ready != NULL ? ESP_OK : ESP_ERR_NO_MEM);
     init_tasks();
 
     // Wait for first sample to occur with a timeout
-    const TickType_t timeout_ticks = pdMS_TO_TICKS(1000);  // Timeout of 10 seconds
-    TickType_t start_ticks = xTaskGetTickCount();
-    while (first_sensor_sample_flag == 0) {
-        if (xTaskGetTickCount() - start_ticks >= timeout_ticks) {
-            ESP_LOGE(TAG, "First sensor sample reading timed out");
-            break;
-        }
+    if (xSemaphoreTake(first_sample_ready, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        ESP_LOGW(TAG, "Timed out waiting for a valid sensor reading");
     }
 
     // Start Zigbee stack task
