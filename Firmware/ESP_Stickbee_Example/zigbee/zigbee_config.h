@@ -15,7 +15,8 @@
  * The string should be started with the length of its own.
  */
 #define MANUFACTURER_NAME               "\x16""Stickman Solutions LLC"
-#define MODEL_IDENTIFIER                "\x0C""ESP_Stickbee"
+// #define MODEL_IDENTIFIER                "\x0C""ESP_Stickbee"
+#define MODEL_IDENTIFIER                "\x10""ESP_Stickbee_Dev"
 
 #define ESP_ZB_ZED_CONFIG()                                         \
     {                                                               \
@@ -37,13 +38,6 @@
         .host_connection_mode = ZB_HOST_CONNECTION_MODE_NONE,   \
     }  
                                                          
-// Custom attribute info
-#define CUSTOM_ELECTRICAL_CLUSTER_ID 0xFC69
-#define CUSTOM_ELECTRICAL_CLUSTER_BATTERY_ATTR_ID 0x0020
-
-typedef struct esp_zb_custom_electrical_meas_cluster_cfg_s {
-    int16_t measured_battery_value;                 
-} esp_zb_custom_electrical_meas_cluster_cfg_t;
 
 typedef struct esp_zb_multisensor_cfg_s {
     esp_zb_basic_cluster_cfg_t basic_cfg;              
@@ -53,6 +47,6 @@ typedef struct esp_zb_multisensor_cfg_s {
     esp_zb_illuminance_meas_cluster_cfg_t light_meas_cfg;
     esp_zb_occupancy_sensing_cluster_cfg_t pir_sens_cfg;
     esp_zb_on_off_cluster_cfg_t pir_led_on_off_cfg;
-    esp_zb_custom_electrical_meas_cluster_cfg_t electrical_meas_cfg;
+    esp_zb_electrical_meas_cluster_cfg_t electrical_meas_cfg;
 } esp_zb_multisensor_cfg_t;
 

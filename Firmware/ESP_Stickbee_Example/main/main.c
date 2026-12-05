@@ -215,8 +215,8 @@ static void update_all_sensors(void *arg) {
             // If Zigbee has been started, update attribute
             if (zb_started_flag == 1 && esp_zb_lock_acquire(portMAX_DELAY)) {
                 esp_zb_zcl_set_attribute_val(HA_ESP_SENSOR_ENDPOINT,
-                    CUSTOM_ELECTRICAL_CLUSTER_ID, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE,
-                    CUSTOM_ELECTRICAL_CLUSTER_BATTERY_ATTR_ID, &zb_bat_voltage, false);
+                    ESP_ZB_ZCL_CLUSTER_ID_ELECTRICAL_MEASUREMENT, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE,
+                    ESP_ZB_ZCL_ATTR_ELECTRICAL_MEASUREMENT_DC_VOLTAGE_ID, &zb_bat_voltage, false);
 
                 esp_zb_lock_release();
             }

@@ -157,13 +157,15 @@ esp_zb_cluster_list_t *multisensor_cluster_create(esp_zb_multisensor_cfg_t *mult
     ESP_ERROR_CHECK(esp_zb_cluster_list_add_occupancy_sensing_cluster(cluster_list, esp_zb_occupancy_sensing_cluster_create(&(multisensor->pir_sens_cfg)), ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
     ESP_ERROR_CHECK(esp_zb_cluster_list_add_on_off_cluster(cluster_list, esp_zb_on_off_cluster_create(&(multisensor->pir_led_on_off_cfg)), ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
     
-    // Create custom attributes
-    esp_zb_attribute_list_t *custom_electrical_attr_list = esp_zb_zcl_attr_list_create(CUSTOM_ELECTRICAL_CLUSTER_ID);
-    ESP_ERROR_CHECK(esp_zb_custom_cluster_add_custom_attr(custom_electrical_attr_list, CUSTOM_ELECTRICAL_CLUSTER_BATTERY_ATTR_ID, ESP_ZB_ZCL_ATTR_TYPE_S16, ESP_ZB_ZCL_ATTR_ACCESS_READ_ONLY |
-                                                                                                                           ESP_ZB_ZCL_ATTR_ACCESS_REPORTING, &zb_bat_voltage));
+    static uint16_t dc_voltage_multiplier = 1;
+    static uint16_t dc_voltage_divisor = 1000;
 
-    // Create custom clusters
-    ESP_ERROR_CHECK(esp_zb_cluster_list_add_custom_cluster(cluster_list, custom_electrical_attr_list, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
+    esp_zb_attribute_list_t *electrical = esp_zb_electrical_meas_cluster_create(&multisensor->electrical_meas_cfg);
+
+    ESP_ERROR_CHECK(esp_zb_electrical_meas_cluster_add_attr(electrical, ESP_ZB_ZCL_ATTR_ELECTRICAL_MEASUREMENT_DC_VOLTAGE_ID, &zb_bat_voltage));
+    ESP_ERROR_CHECK(esp_zb_electrical_meas_cluster_add_attr(electrical, ESP_ZB_ZCL_ATTR_ELECTRICAL_MEASUREMENT_DC_VOLTAGE_MULTIPLIER_ID, &dc_voltage_multiplier));
+    ESP_ERROR_CHECK(esp_zb_electrical_meas_cluster_add_attr(electrical, ESP_ZB_ZCL_ATTR_ELECTRICAL_MEASUREMENT_DC_VOLTAGE_DIVISOR_ID, &dc_voltage_divisor));
+    ESP_ERROR_CHECK(esp_zb_cluster_list_add_electrical_meas_cluster(cluster_list, electrical, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
 
     return cluster_list;
 }
@@ -321,7 +323,7 @@ void esp_zb_task(void *pvParameters)
     sensor_cfg.temp_meas_cfg.measured_value = zb_temperature;
     sensor_cfg.humidity_meas_cfg.measured_value = zb_humidity;
     sensor_cfg.light_meas_cfg.measured_value = zb_illuminance;
-    sensor_cfg.electrical_meas_cfg.measured_battery_value = zb_bat_voltage;
+    sensor_cfg.electrical_meas_cfg.measured_type = ESP_ZB_ZCL_ELECTRICAL_MEASUREMENT_DC_MEASUREMENT;
     sensor_cfg.pir_led_on_off_cfg.on_off = 0;
 
     esp_zb_ep_list_t *esp_zb_sensor_ep = multisensor_ep_create(HA_ESP_SENSOR_ENDPOINT, &sensor_cfg);
