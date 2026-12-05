@@ -18,9 +18,6 @@
 static const char *TAG = "main.c";
 
 
-#define MAJOR_SOFTWARE_VER 0
-#define MINOR_SOFTWARE_VER 1
-
 #define SENSOR_UPDATE_PERIOD_SEC 300
 #define ZIGBEE_SLEEP_TIME_MS 5000
 
@@ -265,7 +262,7 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_zb_platform_config(&config));
 
     // Report software version
-    ESP_LOGI(TAG, "ESP_STICKBEE SOFTWARE VERSION: %d.%d", MAJOR_SOFTWARE_VER, MINOR_SOFTWARE_VER);
+    ESP_LOGI(TAG, "ESP_STICKBEE SOFTWARE VERSION: %s", SW_VERSION);
 
     // Initialize all drivers/peripherals
     first_sample_ready = xSemaphoreCreateBinary();

@@ -2,6 +2,8 @@
 #include <bsp_common.h>
 #include <esp_pm.h>
 #include <esp_check.h>
+#include <stdio.h>
+#include <esp_app_desc.h>
 
 
 #if !defined ZB_ED_ROLE
@@ -146,8 +148,18 @@ esp_zb_cluster_list_t *multisensor_cluster_create(esp_zb_multisensor_cfg_t *mult
     esp_zb_cluster_list_t *cluster_list = esp_zb_zcl_cluster_list_create();
     esp_zb_attribute_list_t *basic_cluster = esp_zb_basic_cluster_create(&(multisensor->basic_cfg));
 
+    char elf_hash[9];
+    esp_app_get_elf_sha256(elf_hash, sizeof(elf_hash)); // Includes a NULL terminator
+
+    // ZCL string: one length byte, up to 16 characters, plus room for snprintf's NULL terminator
+    static uint8_t sw_build_id[1 + 16 + 1];
+    int length = snprintf((char *)&sw_build_id[1], sizeof(sw_build_id) - 1, "%s+%s", SW_VERSION, elf_hash);
+    ESP_ERROR_CHECK(length > 0 && length <= 16 ? ESP_OK : ESP_ERR_INVALID_SIZE);
+    sw_build_id[0] = (uint8_t)length;
+
     ESP_ERROR_CHECK(esp_zb_basic_cluster_add_attr(basic_cluster, ESP_ZB_ZCL_ATTR_BASIC_MANUFACTURER_NAME_ID, MANUFACTURER_NAME));
     ESP_ERROR_CHECK(esp_zb_basic_cluster_add_attr(basic_cluster, ESP_ZB_ZCL_ATTR_BASIC_MODEL_IDENTIFIER_ID, MODEL_IDENTIFIER));
+    ESP_ERROR_CHECK(esp_zb_basic_cluster_add_attr(basic_cluster, ESP_ZB_ZCL_ATTR_BASIC_SW_BUILD_ID, sw_build_id));
     ESP_ERROR_CHECK(esp_zb_cluster_list_add_basic_cluster(cluster_list, basic_cluster, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
     ESP_ERROR_CHECK(esp_zb_cluster_list_add_identify_cluster(cluster_list, esp_zb_identify_cluster_create(&(multisensor->identify_cfg)), ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
     ESP_ERROR_CHECK(esp_zb_cluster_list_add_identify_cluster(cluster_list, esp_zb_zcl_attr_list_create(ESP_ZB_ZCL_CLUSTER_ID_IDENTIFY), ESP_ZB_ZCL_CLUSTER_CLIENT_ROLE));

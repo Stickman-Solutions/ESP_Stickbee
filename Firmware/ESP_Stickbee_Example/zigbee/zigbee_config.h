@@ -17,6 +17,7 @@
 #define MANUFACTURER_NAME               "\x16""Stickman Solutions LLC"
 // #define MODEL_IDENTIFIER                "\x0C""ESP_Stickbee"
 #define MODEL_IDENTIFIER                "\x10""ESP_Stickbee_Dev"
+#define SW_VERSION                      "0.0.1"     // Assume [1 digit].[max 2 digits].[max 2 digits]
 
 #define ESP_ZB_ZED_CONFIG()                                         \
     {                                                               \
