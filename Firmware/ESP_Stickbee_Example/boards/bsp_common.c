@@ -3,6 +3,7 @@
 #include <driver/gpio.h>
 #include <esp_sleep.h>
 #include <esp_err.h>
+#include <esp_log.h>
 
 
 
@@ -29,6 +30,21 @@ bool bsp_read_illuminance(float *illuminance_out) {
 bool bsp_read_battery_voltage(int *battery_mv_out) {
     return adc_read_battery_voltage(battery_mv_out);
 }
+
+
+
+void bsp_set_pir_hold_time(uint16_t seconds) {
+    ESP_LOGI("bsp", "PIR hold time = %u s", (unsigned)seconds);
+}
+
+void bsp_set_pir_sensitivity(uint8_t sensitivity) {
+    ESP_LOGI("bsp", "PIR sensitivity = %u", (unsigned)sensitivity);
+}
+
+void bsp_set_pir_wiper_offset(int8_t offset) {
+    ESP_LOGI("bsp", "PIR wiper offset = %+d taps", (int)offset);
+}
+
 
 
 // GPIO related abstractions

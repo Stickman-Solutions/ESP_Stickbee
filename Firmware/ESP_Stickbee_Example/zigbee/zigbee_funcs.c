@@ -3,6 +3,7 @@
 #include <esp_pm.h>
 #include <esp_check.h>
 #include <stdio.h>
+#include <string.h>
 #include <esp_app_desc.h>
 
 
@@ -24,6 +25,94 @@ uint16_t zb_identify_time = 0;
 uint8_t zb_currently_identifying = 0;
 uint8_t leds_enabled = 0;       // When set, allow network LED to turn on
 
+
+// Helper to add custom attributes 
+static esp_err_t add_pir_manufacturer_attr(esp_zb_attribute_list_t *list, uint16_t id, uint8_t type, void *value) {
+    ESP_RETURN_ON_ERROR(
+        esp_zb_cluster_add_attr(list, ESP_ZB_ZCL_CLUSTER_ID_OCCUPANCY_SENSING, id, type, 
+            ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE | ESP_ZB_ZCL_ATTR_MANUF_SPEC,value),
+        TAG, "Failed to add PIR attribute");
+
+    for (esp_zb_attribute_list_t *entry = list; entry; entry = entry->next) {
+        if (entry->attribute.id == id) {
+            entry->attribute.manuf_code = PIR_MANUFACTURER_CODE;
+            return ESP_OK;
+        }
+    }
+    return ESP_ERR_NOT_FOUND;
+}
+
+// Helper to check that values are valid before assigning them
+// TODO: need to verify size of *value before doing memcpy. Currently unsafe
+static esp_err_t check_pir_attribute(uint16_t attr_id, uint8_t endpoint, uint8_t *value) {
+    if (endpoint != HA_ESP_SENSOR_ENDPOINT) {
+        return ESP_OK;
+    }
+
+    if (value == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    switch (attr_id) {
+    case PIR_HOLD_TIME_ATTR_ID: {
+        static const uint16_t hold_times[] = {2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1800, 3600};
+        uint16_t seconds;
+        memcpy(&seconds, value, sizeof(seconds));
+
+        for (size_t i = 0; i < sizeof(hold_times) / sizeof(hold_times[0]); ++i) {
+            if (seconds == hold_times[i]) {
+                return ESP_OK;
+            }
+        }
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    case PIR_SENSITIVITY_ATTR_ID:
+        return *value <= 31 ? ESP_OK : ESP_ERR_INVALID_ARG;
+
+    case PIR_WIPER_OFFSET_ATTR_ID: {
+        int8_t offset;
+        memcpy(&offset, value, sizeof(offset));
+        return offset >= -4 && offset <= 4 ? ESP_OK : ESP_ERR_INVALID_ARG;
+    }
+
+    default:
+        return ESP_OK;
+    }
+}
+
+// Handle updated PIR attributes
+static void pir_attribute_written(const esp_zb_zcl_attribute_t *attribute) {
+    const esp_zb_zcl_attribute_data_t data = attribute->data;
+    if (!data.value) {
+        return;
+    }
+
+    switch (attribute->id) {
+    case PIR_HOLD_TIME_ATTR_ID:
+        if (data.type == ESP_ZB_ZCL_ATTR_TYPE_U16 && data.size == sizeof(uint16_t)) {
+            uint16_t seconds;
+            memcpy(&seconds, data.value, sizeof(seconds));
+            bsp_set_pir_hold_time(seconds);
+        }
+        break;
+
+    case PIR_SENSITIVITY_ATTR_ID:
+        if (data.type == ESP_ZB_ZCL_ATTR_TYPE_U8 && data.size == sizeof(uint8_t)) {
+            bsp_set_pir_sensitivity(*(const uint8_t *)data.value);
+        }
+        break;
+
+    case PIR_WIPER_OFFSET_ATTR_ID:
+        if (data.type == ESP_ZB_ZCL_ATTR_TYPE_S8 && data.size == sizeof(int8_t)) {
+            bsp_set_pir_wiper_offset(*(const int8_t *)data.value);
+        }
+        break;
+
+    default:
+        break;
+    }
+}
 
 
 static void bdb_start_top_level_commissioning_cb(uint8_t mode_mask)
@@ -166,14 +255,22 @@ esp_zb_cluster_list_t *multisensor_cluster_create(esp_zb_multisensor_cfg_t *mult
     ESP_ERROR_CHECK(esp_zb_cluster_list_add_temperature_meas_cluster(cluster_list, esp_zb_temperature_meas_cluster_create(&(multisensor->temp_meas_cfg)), ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
     ESP_ERROR_CHECK(esp_zb_cluster_list_add_humidity_meas_cluster(cluster_list, esp_zb_humidity_meas_cluster_create(&(multisensor->humidity_meas_cfg)), ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
     ESP_ERROR_CHECK(esp_zb_cluster_list_add_illuminance_meas_cluster(cluster_list, esp_zb_illuminance_meas_cluster_create(&(multisensor->light_meas_cfg)), ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
-    ESP_ERROR_CHECK(esp_zb_cluster_list_add_occupancy_sensing_cluster(cluster_list, esp_zb_occupancy_sensing_cluster_create(&(multisensor->pir_sens_cfg)), ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
     ESP_ERROR_CHECK(esp_zb_cluster_list_add_on_off_cluster(cluster_list, esp_zb_on_off_cluster_create(&(multisensor->pir_led_on_off_cfg)), ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
-    
+
+    // Occupancy stuff
+    static uint16_t pir_hold_time_s = PIR_DEFAULT_HOLD_TIME_S;
+    static uint8_t pir_sensitivity = PIR_DEFAULT_SENSITIVITY;
+    static int8_t pir_wiper_offset = PIR_DEFAULT_WIPER_OFFSET;
+    esp_zb_attribute_list_t *occupancy = esp_zb_occupancy_sensing_cluster_create(&multisensor->pir_sens_cfg);
+    ESP_ERROR_CHECK(esp_zb_occupancy_sensing_cluster_add_attr(occupancy, PIR_HOLD_TIME_ATTR_ID, &pir_hold_time_s));
+    ESP_ERROR_CHECK(add_pir_manufacturer_attr(occupancy, PIR_SENSITIVITY_ATTR_ID, ESP_ZB_ZCL_ATTR_TYPE_U8, &pir_sensitivity));
+    ESP_ERROR_CHECK(add_pir_manufacturer_attr(occupancy, PIR_WIPER_OFFSET_ATTR_ID, ESP_ZB_ZCL_ATTR_TYPE_S8, &pir_wiper_offset));
+    ESP_ERROR_CHECK(esp_zb_cluster_list_add_occupancy_sensing_cluster(cluster_list, occupancy, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
+
+    // Electrical measurement stuff
     static uint16_t dc_voltage_multiplier = 1;
     static uint16_t dc_voltage_divisor = 1000;
-
     esp_zb_attribute_list_t *electrical = esp_zb_electrical_meas_cluster_create(&multisensor->electrical_meas_cfg);
-
     ESP_ERROR_CHECK(esp_zb_electrical_meas_cluster_add_attr(electrical, ESP_ZB_ZCL_ATTR_ELECTRICAL_MEASUREMENT_DC_VOLTAGE_ID, &zb_bat_voltage));
     ESP_ERROR_CHECK(esp_zb_electrical_meas_cluster_add_attr(electrical, ESP_ZB_ZCL_ATTR_ELECTRICAL_MEASUREMENT_DC_VOLTAGE_MULTIPLIER_ID, &dc_voltage_multiplier));
     ESP_ERROR_CHECK(esp_zb_electrical_meas_cluster_add_attr(electrical, ESP_ZB_ZCL_ATTR_ELECTRICAL_MEASUREMENT_DC_VOLTAGE_DIVISOR_ID, &dc_voltage_divisor));
@@ -259,6 +356,12 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
     ESP_LOGI(TAG, "Received message: endpoint(%d), cluster(0x%x), attribute(0x%x), data size(%d)", message->info.dst_endpoint, message->info.cluster,
              message->attribute.id, message->attribute.data.size);
     if (message->info.dst_endpoint == HA_ESP_SENSOR_ENDPOINT) {
+        // Handle occupancy cluster
+        if (message->info.cluster == ESP_ZB_ZCL_CLUSTER_ID_OCCUPANCY_SENSING) {
+            pir_attribute_written(&message->attribute);
+            return ESP_OK;
+        }
+
         // Handle on off cluster
         if (message->info.cluster == ESP_ZB_ZCL_CLUSTER_ID_ON_OFF) {
             if (message->attribute.id == ESP_ZB_ZCL_ATTR_ON_OFF_ON_OFF_ID && message->attribute.data.type == ESP_ZB_ZCL_ATTR_TYPE_BOOL) {
@@ -341,12 +444,20 @@ void esp_zb_task(void *pvParameters)
     esp_zb_ep_list_t *esp_zb_sensor_ep = multisensor_ep_create(HA_ESP_SENSOR_ENDPOINT, &sensor_cfg);
 
     // Register the device
-    esp_zb_device_register(esp_zb_sensor_ep);
+    ESP_ERROR_CHECK(esp_zb_device_register(esp_zb_sensor_ep));
 
     // Register action handler function
     esp_zb_core_action_handler_register(zb_action_handler);
 
-    esp_zb_set_primary_network_channel_set(ESP_ZB_PRIMARY_CHANNEL_MASK);
+    // Configure custom clusters/attributes
+    const esp_zb_zcl_custom_cluster_handlers_t occupancy_handlers = {
+        .cluster_id = ESP_ZB_ZCL_CLUSTER_ID_OCCUPANCY_SENSING,
+        .cluster_role = ESP_ZB_ZCL_CLUSTER_SERVER_ROLE,
+        .check_value_cb = check_pir_attribute,
+    };
+    ESP_ERROR_CHECK(esp_zb_zcl_custom_cluster_handlers_update(occupancy_handlers));
+
+    ESP_ERROR_CHECK(esp_zb_set_primary_network_channel_set(ESP_ZB_PRIMARY_CHANNEL_MASK));
     ESP_ERROR_CHECK(esp_zb_start(false));
 
     zb_started_flag = 1;    // Set zigbee started flag

@@ -38,7 +38,18 @@
     {                                                           \
         .host_connection_mode = ZB_HOST_CONNECTION_MODE_NONE,   \
     }  
-                                                         
+       
+    
+enum {
+    PIR_HOLD_TIME_ATTR_ID = ESP_ZB_ZCL_ATTR_OCCUPANCY_SENSING_PIR_OCC_TO_UNOCC_DELAY_ID,
+    PIR_SENSITIVITY_ATTR_ID = 0xFC00,
+    PIR_WIPER_OFFSET_ATTR_ID = 0xFC01,
+};
+
+#define PIR_MANUFACTURER_CODE       0xFFF1u       // Zigbee2MQTT TEST_VENDOR_1
+#define PIR_DEFAULT_HOLD_TIME_S     2u
+#define PIR_DEFAULT_SENSITIVITY     16u
+#define PIR_DEFAULT_WIPER_OFFSET    0
 
 typedef struct esp_zb_multisensor_cfg_s {
     esp_zb_basic_cluster_cfg_t basic_cfg;              
