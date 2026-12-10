@@ -55,8 +55,8 @@ enum {
 #define PIR_WIPER_OFFSET_C_TYPE     int8_t
 
 #define PIR_MANUFACTURER_CODE       0xFFF1u       // Zigbee2MQTT TEST_VENDOR_1
-#define PIR_DEFAULT_HOLD_TIME_S     2u
-#define PIR_DEFAULT_SENSITIVITY     16u
+#define PIR_DEFAULT_HOLD_TIME_S     2
+#define PIR_DEFAULT_SENSITIVITY     0
 #define PIR_DEFAULT_WIPER_OFFSET    0
 
 typedef struct esp_zb_multisensor_cfg_s {
