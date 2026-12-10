@@ -58,6 +58,7 @@ const pirSensitivityOffset = pirSetting({
   valueMax: 4,
 });
 
+const measurementReporting = {min: 1, max: 0, change: 0};
 
 // Battery voltage measurement using built in electrical measurement
 const batteryMeter = electricityMeter({
@@ -65,12 +66,23 @@ const batteryMeter = electricityMeter({
   electricalMeasurementType: 'dc',
   current: false,
   power: false,
-  voltage: {min: 1, max: 0, change: 0},
+  voltage: measurementReporting,
 });
 // Configure labels to make clear what's being reported in this cluster
 const voltage = batteryMeter.exposes.find((expose) => expose.property === 'voltage');
 voltage.withLabel('Battery voltage');
 voltage.withHomeAssistant({...voltage.homeassistant, name: 'Battery voltage'});
+
+
+// PIR LED for debugging purposes
+const pirLedLabel = 'LED follows PIR';
+const pirLed = onOff({
+  description: 'On makes the LED follow the PIR output. Off keeps the LED off.',
+  homeassistant: {name: pirLedLabel},
+  powerOnBehavior: false,
+});
+const pirLedSwitch = pirLed.exposes.find((expose) => expose.type === 'switch');
+pirLedSwitch.features.find((feature) => feature.name === 'state').withLabel(pirLedLabel);
 
 
 const definition = {
@@ -81,8 +93,13 @@ const definition = {
 
   // These settings define the clusters used
   extend: [
-    identify(), temperature(), humidity(), illuminance(), occupancy(), onOff(), 
-    batteryMeter, pirHoldTime, pirSensitivity, pirSensitivityOffset,
+    identify(),
+    temperature({reporting: measurementReporting}),
+    humidity({reporting: measurementReporting}),
+    illuminance({reporting: measurementReporting}),
+    occupancy(),
+    batteryMeter,
+    pirHoldTime, pirSensitivity, pirSensitivityOffset, pirLed,
   ],
 
   // During pairing or reconfigure, read the sensitivity setting
