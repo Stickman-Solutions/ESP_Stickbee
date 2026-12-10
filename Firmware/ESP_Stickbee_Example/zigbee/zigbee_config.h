@@ -46,6 +46,14 @@ enum {
     PIR_WIPER_OFFSET_ATTR_ID = 0xFC01,
 };
 
+// Define sizes here for custom attributes in case they change later
+#define PIR_HOLD_TIME_ZCL_TYPE      ESP_ZB_ZCL_ATTR_TYPE_U16
+#define PIR_HOLD_TIME_C_TYPE        uint16_t
+#define PIR_SENSITIVITY_ZCL_TYPE    ESP_ZB_ZCL_ATTR_TYPE_U8
+#define PIR_SENSITIVITY_C_TYPE      uint8_t
+#define PIR_WIPER_OFFSET_ZCL_TYPE   ESP_ZB_ZCL_ATTR_TYPE_S8
+#define PIR_WIPER_OFFSET_C_TYPE     int8_t
+
 #define PIR_MANUFACTURER_CODE       0xFFF1u       // Zigbee2MQTT TEST_VENDOR_1
 #define PIR_DEFAULT_HOLD_TIME_S     2u
 #define PIR_DEFAULT_SENSITIVITY     16u

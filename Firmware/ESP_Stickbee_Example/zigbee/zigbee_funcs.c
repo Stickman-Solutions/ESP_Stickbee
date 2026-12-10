@@ -43,20 +43,19 @@ static esp_err_t add_pir_manufacturer_attr(esp_zb_attribute_list_t *list, uint16
 }
 
 // Helper to check that values are valid before assigning them
-// TODO: need to verify size of *value before doing memcpy. Currently unsafe
 static esp_err_t check_pir_attribute(uint16_t attr_id, uint8_t endpoint, uint8_t *value) {
     if (endpoint != HA_ESP_SENSOR_ENDPOINT) {
         return ESP_OK;
     }
 
     if (value == NULL) {
-        return ESP_ERR_INVALID_ARG;
+        return ESP_FAIL;
     }
 
     switch (attr_id) {
     case PIR_HOLD_TIME_ATTR_ID: {
-        static const uint16_t hold_times[] = {2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1800, 3600};
-        uint16_t seconds;
+        static const PIR_HOLD_TIME_C_TYPE hold_times[] = {2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1800, 3600};
+        PIR_HOLD_TIME_C_TYPE seconds;
         memcpy(&seconds, value, sizeof(seconds));
 
         for (size_t i = 0; i < sizeof(hold_times) / sizeof(hold_times[0]); ++i) {
@@ -64,16 +63,16 @@ static esp_err_t check_pir_attribute(uint16_t attr_id, uint8_t endpoint, uint8_t
                 return ESP_OK;
             }
         }
-        return ESP_ERR_INVALID_ARG;
+        return ESP_FAIL;
     }
 
     case PIR_SENSITIVITY_ATTR_ID:
-        return *value <= 31 ? ESP_OK : ESP_ERR_INVALID_ARG;
+        return *value <= 31 ? ESP_OK : ESP_FAIL;
 
     case PIR_WIPER_OFFSET_ATTR_ID: {
-        int8_t offset;
+        PIR_WIPER_OFFSET_C_TYPE offset;
         memcpy(&offset, value, sizeof(offset));
-        return offset >= -4 && offset <= 4 ? ESP_OK : ESP_ERR_INVALID_ARG;
+        return offset >= -4 && offset <= 4 ? ESP_OK : ESP_FAIL;
     }
 
     default:
@@ -90,28 +89,37 @@ static void pir_attribute_written(const esp_zb_zcl_attribute_t *attribute) {
 
     switch (attribute->id) {
     case PIR_HOLD_TIME_ATTR_ID:
-        if (data.type == ESP_ZB_ZCL_ATTR_TYPE_U16 && data.size == sizeof(uint16_t)) {
-            uint16_t seconds;
+        if (data.type == PIR_HOLD_TIME_ZCL_TYPE && data.size == sizeof(PIR_HOLD_TIME_C_TYPE)) {
+            PIR_HOLD_TIME_C_TYPE seconds;
             memcpy(&seconds, data.value, sizeof(seconds));
             bsp_set_pir_hold_time(seconds);
         }
         break;
 
+    // Custom attributes
     case PIR_SENSITIVITY_ATTR_ID:
-        if (data.type == ESP_ZB_ZCL_ATTR_TYPE_U8 && data.size == sizeof(uint8_t)) {
-            bsp_set_pir_sensitivity(*(const uint8_t *)data.value);
+        if (data.type == PIR_SENSITIVITY_ZCL_TYPE && data.size == sizeof(PIR_SENSITIVITY_C_TYPE)) {
+            bsp_set_pir_sensitivity(*(const PIR_SENSITIVITY_C_TYPE *)data.value);
         }
         break;
 
     case PIR_WIPER_OFFSET_ATTR_ID:
-        if (data.type == ESP_ZB_ZCL_ATTR_TYPE_S8 && data.size == sizeof(int8_t)) {
-            bsp_set_pir_wiper_offset(*(const int8_t *)data.value);
+        if (data.type == PIR_WIPER_OFFSET_ZCL_TYPE && data.size == sizeof(PIR_WIPER_OFFSET_C_TYPE)) {
+            bsp_set_pir_wiper_offset(*(const PIR_WIPER_OFFSET_C_TYPE *)data.value);
         }
         break;
 
     default:
         break;
     }
+}
+
+// Required cb. Already written in zb_attribute_handler(), so this is just a placeholder
+static void pir_write_noop(uint8_t endpoint, uint16_t attr_id, uint8_t *new_value, uint16_t manuf_code) {
+    (void)endpoint;
+    (void)attr_id;
+    (void)new_value;
+    (void)manuf_code;
 }
 
 
@@ -258,13 +266,13 @@ esp_zb_cluster_list_t *multisensor_cluster_create(esp_zb_multisensor_cfg_t *mult
     ESP_ERROR_CHECK(esp_zb_cluster_list_add_on_off_cluster(cluster_list, esp_zb_on_off_cluster_create(&(multisensor->pir_led_on_off_cfg)), ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
 
     // Occupancy stuff
-    static uint16_t pir_hold_time_s = PIR_DEFAULT_HOLD_TIME_S;
-    static uint8_t pir_sensitivity = PIR_DEFAULT_SENSITIVITY;
-    static int8_t pir_wiper_offset = PIR_DEFAULT_WIPER_OFFSET;
+    static PIR_HOLD_TIME_C_TYPE pir_hold_time_s = PIR_DEFAULT_HOLD_TIME_S;
+    static PIR_SENSITIVITY_C_TYPE pir_sensitivity = PIR_DEFAULT_SENSITIVITY;
+    static PIR_WIPER_OFFSET_C_TYPE pir_wiper_offset = PIR_DEFAULT_WIPER_OFFSET;
     esp_zb_attribute_list_t *occupancy = esp_zb_occupancy_sensing_cluster_create(&multisensor->pir_sens_cfg);
     ESP_ERROR_CHECK(esp_zb_occupancy_sensing_cluster_add_attr(occupancy, PIR_HOLD_TIME_ATTR_ID, &pir_hold_time_s));
-    ESP_ERROR_CHECK(add_pir_manufacturer_attr(occupancy, PIR_SENSITIVITY_ATTR_ID, ESP_ZB_ZCL_ATTR_TYPE_U8, &pir_sensitivity));
-    ESP_ERROR_CHECK(add_pir_manufacturer_attr(occupancy, PIR_WIPER_OFFSET_ATTR_ID, ESP_ZB_ZCL_ATTR_TYPE_S8, &pir_wiper_offset));
+    ESP_ERROR_CHECK(add_pir_manufacturer_attr(occupancy, PIR_SENSITIVITY_ATTR_ID, PIR_SENSITIVITY_ZCL_TYPE, &pir_sensitivity));
+    ESP_ERROR_CHECK(add_pir_manufacturer_attr(occupancy, PIR_WIPER_OFFSET_ATTR_ID, PIR_WIPER_OFFSET_ZCL_TYPE, &pir_wiper_offset));
     ESP_ERROR_CHECK(esp_zb_cluster_list_add_occupancy_sensing_cluster(cluster_list, occupancy, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE));
 
     // Electrical measurement stuff
@@ -454,6 +462,7 @@ void esp_zb_task(void *pvParameters)
         .cluster_id = ESP_ZB_ZCL_CLUSTER_ID_OCCUPANCY_SENSING,
         .cluster_role = ESP_ZB_ZCL_CLUSTER_SERVER_ROLE,
         .check_value_cb = check_pir_attribute,
+        .write_attr_cb = pir_write_noop,
     };
     ESP_ERROR_CHECK(esp_zb_zcl_custom_cluster_handlers_update(occupancy_handlers));
 
