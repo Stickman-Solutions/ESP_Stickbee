@@ -1,10 +1,17 @@
 #include <bsp_common.h>
-#include <esp_stickbee_rev1-0.h>
 #include <driver/gpio.h>
 #include <esp_sleep.h>
 #include <esp_err.h>
 #include <esp_log.h>
 
+
+#if CONFIG_BOARD_REV1_1
+    #include <esp_stickbee_rev1-0.h>
+#elif CONFIG_BOARD_REV2_0
+    #error "Not yet supported"
+#else
+    #error "Board revision not defined in build!"
+#endif
 
 
 bool bsp_init_sensors(void) {

@@ -1,0 +1,15 @@
+menu "Board revision selection"
+
+choice BOARD_REVISION
+    prompt "Board revision"
+    default BOARD_REV1_0
+
+config BOARD_REV1_0
+    bool "Rev 1.0"
+
+config BOARD_REV2_0
+    bool "Rev 2.0"
+
+endchoice
+
+endmenu
