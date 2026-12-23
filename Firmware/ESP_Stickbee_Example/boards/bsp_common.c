@@ -8,7 +8,7 @@
 #if CONFIG_BOARD_REV1_1
     #include <esp_stickbee_rev1-0.h>
 #elif CONFIG_BOARD_REV2_0
-    #error "Not yet supported"
+    #include <esp_stickbee_rev2-0.h>
 #else
     #error "Board revision not defined in build!"
 #endif

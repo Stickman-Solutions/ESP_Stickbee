@@ -4,3 +4,9 @@
 [submodule "Firmware/ESP_Stickbee_Example/boards/esp-idf-opt3001"]
 	path = Firmware/ESP_Stickbee_Example/boards/esp-idf-opt3001
 	url = https://github.com/dane-io/esp-idf-opt3001
+[submodule "Firmware/ESP_Stickbee_Example/boards/esp-idf-sht3x"]
+	path = Firmware/ESP_Stickbee_Example/boards/esp-idf-sht3x
+	url = https://github.com/dane-io/esp-idf-sht3x.git
+[submodule "Firmware/ESP_Stickbee_Example/boards/esp-idf-tpl0102"]
+	path = Firmware/ESP_Stickbee_Example/boards/esp-idf-tpl0102
+	url = https://github.com/dane-io/esp-idf-tpl0102.git
