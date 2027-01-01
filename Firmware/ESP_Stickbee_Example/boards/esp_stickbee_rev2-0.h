@@ -14,8 +14,8 @@
 #define BAT_ADC_EN_GPIO     GPIO_NUM_22
 
 // I2C stuff for SHT4X and OPT3001
-#define I2C_SCL             GPIO_NUM_2
-#define I2C_SDA             GPIO_NUM_3
+#define I2C_SCL             GPIO_NUM_3
+#define I2C_SDA             GPIO_NUM_2
 #define I2C_PORT            I2C_NUM_0
 #define SHT4X_ADDR          0x44
 #define OPT3001_ADDR        0x45

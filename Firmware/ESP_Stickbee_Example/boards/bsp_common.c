@@ -72,7 +72,11 @@ static void disable_gpio(gpio_num_t gpio) {
 }
 
 void bsp_turnon_identify_led(void) {
+#if CONFIG_BOARD_REV2_0
+    hold_gpio_level(IDENTIFY_LED_GPIO, 1);
+#else
     hold_gpio_level(IDENTIFY_LED_GPIO, 0);
+#endif
 }
 
 void bsp_turnoff_identify_led(void) {
@@ -80,7 +84,11 @@ void bsp_turnoff_identify_led(void) {
 }
 
 void bsp_turnon_network_led(void) {
+#if CONFIG_BOARD_REV2_0
+    hold_gpio_level(NETWORK_LED_GPIO, 1);
+#else
     hold_gpio_level(NETWORK_LED_GPIO, 0);
+#endif
 }
 
 void bsp_turnoff_network_led(void) {
@@ -88,7 +96,11 @@ void bsp_turnoff_network_led(void) {
 }
 
 void bsp_turnon_pir_led(void) {
+#if CONFIG_BOARD_REV2_0
+    hold_gpio_level(LEDP_GPIO, 1);
+#else
     hold_gpio_level(LEDP_GPIO, 0);
+#endif
 }
 
 void bsp_turnoff_pir_led(void) {
