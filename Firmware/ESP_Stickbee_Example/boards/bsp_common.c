@@ -25,7 +25,11 @@ bool bsp_deinit_sensors(void) {
 
 
 bool bsp_read_temperature_and_humidity(float *temperature_out, float *humidity_out) {
+#if CONFIG_BOARD_REV2_0
+    return sht4x_read_temperature_and_humidity(temperature_out, humidity_out);
+#else
     return hdc1080_read_temperature_and_humidity(temperature_out, humidity_out);
+#endif
 }
 
 

@@ -1,9 +1,13 @@
 #include <esp_stickbee_rev2-0.h>
-#include <hdc1080.h>
+#include <sht4x.h>
 #include <opt3001.h>
 #include <esp_err.h>
 #include <driver/gpio.h>
 #include <esp_adc.h>
+#include <esp_check.h>
+#include <esp_log.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 
 static const char *TAG = "esp_stickbee_rev2-0.c";
@@ -31,11 +35,11 @@ i2c_master_bus_config_t i2c_bus_config = {
 i2c_master_bus_handle_t i2c_bus_handle = NULL;
 
 
-i2c_master_dev_handle_t hdc1080_dev_handle = NULL;
-hdc1080_settings_t hdc1080_settings;
-i2c_device_config_t hdc1080_dev_cfg = {
+i2c_master_dev_handle_t sht4x_dev_handle = NULL;
+sht4x_settings_t sht4x_settings;
+i2c_device_config_t sht4x_dev_cfg = {
     .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-    .device_address = HDC1080_ADDR,
+    .device_address = SHT4X_ADDR,
     .scl_speed_hz = 100000,
     .flags.disable_ack_check = false,
 };
@@ -68,15 +72,14 @@ bool init_i2c_sensors() {
         return false;
     }
 
-    // Add HDC1080 to I2C bus driver
-    err = i2c_master_bus_add_device(i2c_bus_handle, &hdc1080_dev_cfg, &hdc1080_dev_handle);
+    // Add sht4x to I2C bus driver
+    err = i2c_master_bus_add_device(i2c_bus_handle, &sht4x_dev_cfg, &sht4x_dev_handle);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "HDC1080 registration failed: %s", esp_err_to_name(err));
-        hdc1080_dev_handle = NULL;
+        ESP_LOGE(TAG, "SHT4X registration failed: %s", esp_err_to_name(err));
+        sht4x_dev_handle = NULL;
     }
-    hdc1080_settings.device_handle = hdc1080_dev_handle;    // Update device handle
-    hdc1080_settings.configuration = HDC1080_CONFIG_TEMP_14BIT_RES_MASK | HDC1080_CONFIG_HUMIDITY_14BIT_RES_MASK | 
-                                        HDC1080_CONFIG_HEATER_DISABLE_MASK | HDC1080_CONFIG_TEMP_AND_HUMIDITY_MODE_MASK;
+    sht4x_settings.device_handle = sht4x_dev_handle;    // Update device handle
+    sht4x_settings.configuration = SHT4X_CONFIG_HIGH_REPEATABILITY;
 
     // Add OPT3001 to I2C bus driver
     err = i2c_master_bus_add_device(i2c_bus_handle, &opt3001_dev_cfg, &opt3001_dev_handle);
@@ -96,15 +99,15 @@ bool deinit_i2c_sensors() {
     bool return_val = true;
 
     // Delete I2C bus and reset pins
-    if (hdc1080_dev_handle != NULL) {
-        esp_err_t err = i2c_master_bus_rm_device(hdc1080_dev_handle);
+    if (sht4x_dev_handle != NULL) {
+        esp_err_t err = i2c_master_bus_rm_device(sht4x_dev_handle);
         if (err != ESP_OK) {
-            ESP_LOGE(TAG, "Failed to remove HDC1080: %s", esp_err_to_name(err));
+            ESP_LOGE(TAG, "Failed to remove SHT4X: %s", esp_err_to_name(err));
             return_val = false;
         }
         else {
-            hdc1080_dev_handle = NULL;
-            hdc1080_settings.device_handle = NULL;
+            sht4x_dev_handle = NULL;
+            sht4x_settings.device_handle = NULL;
         }
     }
 
@@ -138,21 +141,29 @@ bool deinit_i2c_sensors() {
 }
 
 
-bool hdc1080_read_temperature_and_humidity(float *temperature_out, float *humidity_out) {
-    // Check for null pointers
-    if (temperature_out == NULL || humidity_out == NULL || hdc1080_settings.device_handle == NULL) {
-        ESP_LOGE(TAG, "hdc1080_read_temperature_and_humidity() NULL pointer");
+bool sht4x_read_temperature_and_humidity(float *temperature_out, float *humidity_out) {
+    esp_err_t err = SHT4X_Read_Vals(&sht4x_settings, temperature_out, humidity_out);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "SHT4X read failed: %s", esp_err_to_name(err));
         return false;
     }
 
-    if (HDC1080_Write_Configuration(&hdc1080_settings) == ESP_OK && HDC1080_Read_Vals(&hdc1080_settings, temperature_out, humidity_out) == ESP_OK) {
-        ESP_LOGI(TAG, "TEMPERATURE: %.2f°C", *temperature_out);
-        ESP_LOGI(TAG, "HUMIDITY: %.2f%%", *humidity_out);
-    }
-    else {
-        return false;
+    ESP_LOGI(TAG, "TEMPERATURE: %.2f°C", *temperature_out);
+    ESP_LOGI(TAG, "HUMIDITY: %.2f%%", *humidity_out);
+
+    // Skip first sample due to 1 second startup timeout
+    static bool first_sample = true;    // static keeps lifetime across fn calls
+
+    if (!first_sample) {
+        float heated_temp, heated_rh;
+        err = SHT4X_Heater_Pulse(&sht4x_settings, SHT4X_HEATER_200MW_1S, &heated_temp, &heated_rh);
+
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "SHT4X heater pulse failed or skipped: %s", esp_err_to_name(err));
+        }
     }
 
+    first_sample = false;
     return true;
 }
 
